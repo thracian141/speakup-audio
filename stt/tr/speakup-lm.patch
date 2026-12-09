@@ -1,0 +1,84 @@
+diff --git a/sherpa-onnx/c-api/c-api.cc b/sherpa-onnx/c-api/c-api.cc
+index 2dea605..69be0a9 100644
+--- a/sherpa-onnx/c-api/c-api.cc
++++ b/sherpa-onnx/c-api/c-api.cc
+@@ -209,6 +209,14 @@ static sherpa_onnx::OnlineRecognizerConfig GetOnlineRecognizerConfig(
+   recognizer_config.hr.lexicon = SHERPA_ONNX_OR(config->hr.lexicon, "");
+   recognizer_config.hr.rule_fsts = SHERPA_ONNX_OR(config->hr.rule_fsts, "");
+ 
++  if (config->lm_model && config->lm_model[0]) {
++    recognizer_config.lm_config.model = config->lm_model;
++    recognizer_config.lm_config.scale = config->lm_scale;
++    recognizer_config.lm_config.lodr_fst = SHERPA_ONNX_OR(config->lodr_fst, "");
++    recognizer_config.lm_config.lodr_scale = config->lodr_scale;
++    recognizer_config.lm_config.lodr_backoff_id = config->lodr_backoff_id;
++  }
++
+   if (config->model_config.debug) {
+ #if __OHOS__
+     auto str_vec = sherpa_onnx::SplitString(recognizer_config.ToString(), 128);
+diff --git a/sherpa-onnx/c-api/c-api.h b/sherpa-onnx/c-api/c-api.h
+index 931e832..623aafd 100644
+--- a/sherpa-onnx/c-api/c-api.h
++++ b/sherpa-onnx/c-api/c-api.h
+@@ -422,6 +422,17 @@ typedef struct SherpaOnnxOnlineRecognizerConfig {
+   int32_t hotwords_buf_size;
+   /** Optional homophone replacement configuration. */
+   SherpaOnnxHomophoneReplacerConfig hr;
++
++  /** speakup patch: path to an RNN LM onnx model (shallow fusion); NULL or "" = no LM. */
++  const char *lm_model;
++  /** speakup patch: LM scale. */
++  float lm_scale;
++  /** speakup patch: path to a LODR bi-gram fst; NULL or "" = no LODR. */
++  const char *lodr_fst;
++  /** speakup patch: LODR scale (may be negative). */
++  float lodr_scale;
++  /** speakup patch: LODR backoff id, -1 = not set. */
++  int32_t lodr_backoff_id;
+ } SherpaOnnxOnlineRecognizerConfig;
+ 
+ /**
+diff --git a/wasm/wasm-common.cmake b/wasm/wasm-common.cmake
+index 9e762dd..d2dc29e 100644
+--- a/wasm/wasm-common.cmake
++++ b/wasm/wasm-common.cmake
+@@ -132,6 +132,26 @@ set(exported_functions
+   SherpaOnnxGetOnnxruntimeVersionStr
+ )
+ 
++if("$ENV{SPEAKUP_ASR_ONLY}" STREQUAL "1")
++  set(exported_functions
++    SherpaOnnxCreateOnlineRecognizer
++    SherpaOnnxCreateOnlineStream
++    SherpaOnnxDecodeOnlineStream
++    SherpaOnnxDestroyOnlineRecognizer
++    SherpaOnnxDestroyOnlineStream
++    SherpaOnnxDestroyOnlineStreamResultJson
++    SherpaOnnxGetOnlineStreamResultAsJson
++    SherpaOnnxIsOnlineStreamReady
++    SherpaOnnxOnlineStreamAcceptWaveform
++    SherpaOnnxOnlineStreamInputFinished
++    SherpaOnnxOnlineStreamIsEndpoint
++    SherpaOnnxOnlineStreamReset
++    SherpaOnnxGetVersionStr
++    SherpaOnnxGetGitSha1
++    SherpaOnnxGetOnnxruntimeVersionStr
++  )
++endif()
++
+ set(mangled_exported_functions)
+ foreach(x IN LISTS exported_functions)
+   list(APPEND mangled_exported_functions "_${x}")
+@@ -139,7 +159,10 @@ endforeach()
+ list(JOIN mangled_exported_functions "," all_exported_functions)
+ 
+ include_directories(${CMAKE_SOURCE_DIR})
+-set(MY_FLAGS " -sWASM_BIGINT=1 -s FORCE_FILESYSTEM=1 -s INITIAL_MEMORY=512MB -s ALLOW_MEMORY_GROWTH=1")
++set(MY_FLAGS " -sWASM_BIGINT=1 -s FORCE_FILESYSTEM=1 -s INITIAL_MEMORY=$ENV{SPEAKUP_INITIAL_MEMORY} -s ALLOW_MEMORY_GROWTH=1")
++if(NOT "$ENV{SPEAKUP_MAXIMUM_MEMORY}" STREQUAL "")
++  string(APPEND MY_FLAGS " -sMAXIMUM_MEMORY=$ENV{SPEAKUP_MAXIMUM_MEMORY} ")
++endif()
+ string(APPEND MY_FLAGS " -sSTACK_SIZE=10485760 ") # 10MB
+ string(APPEND MY_FLAGS " -sALLOW_TABLE_GROWTH ")
+ string(APPEND MY_FLAGS " -sEXPORTED_FUNCTIONS=[_CopyHeap,_malloc,_free,${all_exported_functions}] ")
